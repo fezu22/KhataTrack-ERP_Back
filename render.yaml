@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: khatatrack-backend
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false        # Set manually in Render dashboard
+      - key: JWT_SECRET
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: OWNER_NAME
+        value: Riaz Nawshad
+      - key: OWNER_SHOP
+        value: Iftikhar Textile
+      - key: NODE_VERSION
+        value: "20"
