@@ -19,17 +19,41 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Optimistic concurrency: a device must say which server revision its copy is
+// based on. If the server has moved on, reject with the current copy so the
+// device can merge, instead of letting an old copy erase newer entries.
 router.put('/', async (req, res, next) => {
   try {
-    const { data, clientRev } = req.body || {};
+    const { data, baseRev } = req.body || {};
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return res.status(400).json({ error: 'data must be an object' });
     }
-    const ws = await Workspace.findOneAndUpdate(
-      { userId: scopeId(req.user) },
-      { $set: { data, clientRev: Number.isFinite(clientRev) ? clientRev : 0 } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+    const userId = scopeId(req.user);
+    const conflict = async () => {
+      const cur = await Workspace.findOne({ userId });
+      return res.status(409).json({
+        error: 'Workspace changed on another device. Please refresh.',
+        data: cur?.data || null,
+        clientRev: cur?.clientRev || 0
+      });
+    };
+    // App versions from before this check send no baseRev and cannot merge.
+    if (!Number.isInteger(baseRev) || baseRev < 0) return await conflict();
+
+    let ws = await Workspace.findOneAndUpdate(
+      { userId, clientRev: baseRev },
+      { $set: { data }, $inc: { clientRev: 1 } },
+      { new: true }
     );
+    if (!ws) {
+      if (baseRev !== 0 || await Workspace.exists({ userId })) return await conflict();
+      try {
+        ws = await Workspace.create({ userId, data, clientRev: 1 });
+      } catch (err) {
+        if (err.code === 11000) return await conflict(); // another device created it first
+        throw err;
+      }
+    }
     res.json({ ok: true, updatedAt: ws.updatedAt, clientRev: ws.clientRev });
   } catch (err) { next(err); }
 });

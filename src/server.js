@@ -46,6 +46,7 @@ app.use('/api',      rateLimit({ windowMs: 60 * 1000,      max: 600, standardHea
 
 app.get('/api/health', (_req, res) => res.json({
   ok: true,
+  syncVersion: 2, // 2 = saves based on an old copy are rejected
   time: new Date().toISOString(),
   db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
 }));
