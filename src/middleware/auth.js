@@ -11,17 +11,21 @@ export const signToken = (user) =>
   jwt.sign({ sub: user._id.toString(), email: user.email }, JWT_SECRET, { expiresIn: '30d' });
 
 export const requireAuth = async (req, res, next) => {
+  const header = req.get('authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Missing token' });
+  let payload;
+  try { payload = jwt.verify(token, JWT_SECRET); }
+  catch { return res.status(401).json({ error: 'Invalid token' }); }
   try {
-    const header = req.get('authorization') || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (!token) return res.status(401).json({ error: 'Missing token' });
-    const payload = jwt.verify(token, JWT_SECRET);
     const user = await User.findById(payload.sub);
     if (!user) return res.status(401).json({ error: 'User gone' });
     req.user = user;
     next();
   } catch (err) {
-    return res.status(401).json({ error: 'Invalid token' });
+    // The database is unreachable: that is not a bad login. The app retries.
+    console.error('[auth] user lookup failed:', err.message);
+    return res.status(503).json({ error: 'Database not reachable, please try again' });
   }
 };
 

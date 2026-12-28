@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import authRouter from './routes/auth.js';
 import syncRouter from './routes/sync.js';
 import staffRouter from './routes/staff.js';
+import backupsRouter from './routes/backups.js';
 import { seedOwner } from './utils/seedOwner.js';
 
 const { MONGODB_URI, JWT_SECRET, PORT = 4000 } = process.env;
@@ -54,6 +55,7 @@ app.get('/api/health', (_req, res) => res.json({
 app.use('/api/auth',  authRouter);
 app.use('/api/sync',  syncRouter);
 app.use('/api/staff', staffRouter);
+app.use('/api/backups', backupsRouter);
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 // eslint-disable-next-line no-unused-vars

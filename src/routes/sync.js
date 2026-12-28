@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Workspace from '../models/Workspace.js';
 import { requireAuth } from '../middleware/auth.js';
+import { backupBeforeSave } from '../utils/backup.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -39,6 +40,13 @@ router.put('/', async (req, res, next) => {
     };
     // App versions from before this check send no baseRev and cannot merge.
     if (!Number.isInteger(baseRev) || baseRev < 0) return await conflict();
+
+    const current = await Workspace.findOne({ userId, clientRev: baseRev }).lean();
+    if (current) {
+      // A failed backup must not stop the shop from saving.
+      try { await backupBeforeSave(current, data); }
+      catch (err) { console.error('[backup] FAILED:', err); }
+    }
 
     let ws = await Workspace.findOneAndUpdate(
       { userId, clientRev: baseRev },
