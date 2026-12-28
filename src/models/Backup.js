@@ -10,10 +10,13 @@ const backupSchema = new mongoose.Schema(
     savedAt: Date, // when this state had been saved
     entries: Number,
     parties: Number,
-    data:    mongoose.Schema.Types.Mixed
+    gz:      Buffer // gzipped JSON of the workspace, see utils/backup.js
   },
-  { timestamps: { createdAt: true, updatedAt: false }, minimize: false }
+  { timestamps: { createdAt: true, updatedAt: false } }
 );
 backupSchema.index({ userId: 1, kind: 1, slot: 1 }, { unique: true });
+// For pruning and listing without sorting whole copies in memory.
+backupSchema.index({ userId: 1, kind: 1, createdAt: -1, _id: -1 });
+backupSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 
 export default mongoose.model('Backup', backupSchema);
