@@ -18,8 +18,13 @@ export async function seedOwner() {
   const name     =  process.env.OWNER_NAME     || 'Owner';
   const shopName =  process.env.OWNER_SHOP     || 'My Shop';
 
-  const passwordHash = await bcrypt.hash(password, 10);
   let owner = await User.findOne({ role: 'owner' });
+  // A host set up without these must not reset the real login to the defaults.
+  if (owner && (!process.env.OWNER_EMAIL || !process.env.OWNER_PASSWORD)) {
+    console.warn('[seed] OWNER_EMAIL / OWNER_PASSWORD not set: owner left unchanged');
+    return;
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
 
   if (owner) {
     const oldEmail = owner.email;

@@ -19,6 +19,8 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
 
 const app = express();
 app.disable('x-powered-by');
+// Behind the host's proxy: rate limits must count each visitor, not the proxy.
+app.set('trust proxy', 1);
 
 // Single-owner instance: allow any origin so LAN / phone access works out of
 // the box. Auth is per-request via Bearer token, so an open CORS does not
@@ -44,6 +46,27 @@ app.use((req, res, next) => {
 // so a single busy tab syncing fast does not get throttled.
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, max: 50,  standardHeaders: true, legacyHeaders: false }));
 app.use('/api',      rateLimit({ windowMs: 60 * 1000,      max: 600, standardHeaders: true, legacyHeaders: false }));
+
+// On Vercel there is no long-running start: the first request connects. A
+// failed attempt is forgotten so that the next request tries again.
+let connecting = null;
+const ready = () => {
+  connecting ??= (async () => {
+    if (mongoose.connection.readyState !== 1) {
+      await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 15000, maxPoolSize: 5 });
+    }
+    console.log('[db] Atlas connected');
+    await seedOwner();
+  })().catch((err) => { connecting = null; throw err; });
+  return connecting;
+};
+app.use('/api', async (_req, res, next) => {
+  try { await ready(); next(); }
+  catch (err) {
+    console.error('[db] not reachable:', err.message);
+    res.status(503).json({ error: 'Database not reachable, please try again' });
+  }
+});
 
 app.get('/api/health', (_req, res) => res.json({
   ok: true,
@@ -73,9 +96,7 @@ let server = null;
 
 async function start() {
   try {
-    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 15000 });
-    console.log('[db] Atlas connected');
-    await seedOwner();
+    await ready();
     server = app.listen(PORT, '0.0.0.0', () =>
       console.log(`[api] listening on http://0.0.0.0:${PORT}`)
     );
@@ -102,4 +123,6 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('unhandledRejection', (reason) => console.error('[unhandledRejection]', reason));
 process.on('uncaughtException',  (err)    => console.error('[uncaughtException]', err));
 
-start();
+if (!process.env.VERCEL) start();
+
+export default app;

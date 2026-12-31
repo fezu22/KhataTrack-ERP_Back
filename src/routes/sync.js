@@ -11,6 +11,12 @@ const scopeId = (user) => user.workspaceOwnerId();
 
 router.get('/', async (req, res, next) => {
   try {
+    // A device asking "anything newer than revision N?" gets a tiny answer
+    // when there is not.
+    const known = /^\d+$/.test(req.query.rev || '') ? Number(req.query.rev) : null;
+    if (known !== null && await Workspace.exists({ userId: scopeId(req.user), clientRev: known })) {
+      return res.json({ unchanged: true, clientRev: known });
+    }
     const ws = await Workspace.findOne({ userId: scopeId(req.user) });
     res.json({
       data: ws?.data || null,
